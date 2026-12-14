@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f3f1ec">
+<title>Объём — 3D-кабинет</title>
+<link rel="icon" href="/static/icon.svg?v={{V}}">
+<link rel="stylesheet" href="/static/style.css?v={{V}}">
+<script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
+</head>
+<body>
+<header class="top">
+  <a href="/" class="brand" data-link><span class="logo"></span>Объём</a>
+  <div class="who"><span id="who-name"></span><button id="logout" class="ghost small" hidden>Выйти</button></div>
+</header>
+
+<main id="app"></main>
+
+<template id="t-login">
+  <section class="login">
+    <div class="login-art"><span class="logo big"></span></div>
+    <h1>Объём</h1>
+    <p class="muted">Кабинет 3D-объектов. Опишите предмет словами — модель появится сама.</p>
+    <form id="login-form" class="card">
+      <label>Логин<input name="login" autocomplete="username" autocapitalize="none" required></label>
+      <label>Пароль<input name="password" type="password" autocomplete="current-password" required></label>
+      <p class="form-error" hidden></p>
+      <button class="primary wide">Войти</button>
+    </form>
+  </section>
+</template>
+
+<template id="t-list">
+  <section class="list">
+    <div class="list-head">
+      <h1>Объекты</h1>
+      <a href="/new" class="primary" data-link>+ Новый объект</a>
+    </div>
+    <div class="grid"></div>
+    <div class="empty" hidden>
+      <span class="logo big"></span>
+      <p>Пока пусто. Начните с первого объекта:<br>опишите его словами, можно приложить фото.</p>
+      <a href="/new" class="primary" data-link>+ Создать объект</a>
+    </div>
+  </section>
+</template>
+
+<template id="t-new">
+  <section class="new">
+    <a href="/" class="back" data-link>← Объекты</a>
+    <h1>Новый объект</h1>
+    <form id="new-form" class="card">
+      <div class="modes" role="radiogroup" aria-label="Как строить">
+        <label class="mode"><input type="radio" name="mode" value="code" checked><b>По описанию</b>
+          <span class="muted mode-note">Модель лепится по словам (и фото), части подписаны, правки словами и точками.</span></label>
+        <label class="mode"><input type="radio" name="mode" value="photo"><b>По фото, нейросетью</b>
+          <span class="muted mode-note">Повторяет форму и окраску с фотографии. Части не подписаны, правки — только новым фото.</span></label>
+        <label class="mode forge-mode" hidden><input type="radio" name="mode" value="forge"><b>Мастерская: по картинке для печати</b>
+          <span class="muted mode-note">По этапам: предмет, ракурсы, форма, доводка. Каждый этап смотрите и принимаете или просите поправить.</span></label>
+      </div>
+      <label>Название <span class="muted">(можно пропустить)</span>
+        <input name="title" maxlength="80" placeholder="Например: селезёнка плода, 20 недель"></label>
+      <label class="text-field">Опишите объект словами
+        <textarea name="text" rows="6" placeholder="Что это, какой формы и размера, из каких частей, какого цвета. Чем подробнее, тем точнее модель."></textarea></label>
+      <div class="photo-pick">
+        <div class="photo-previews"></div>
+        <label class="ghost file">📷 Приложить фото<input type="file" accept="image/*" hidden></label>
+      </div>
+      <p class="hint muted" data-mode="code">Фото можно несколько: с разных сторон и детали крупно. Модель строится 5–15 минут. Можно закрыть страницу — она достроится сама.</p>
+      <p class="hint muted" data-mode="forge" hidden>Одна картинка: фото или рендер предмета целиком. Первый этап — пара минут, ракурсы и форма — по 5–15 минут, доводка — 20–40 минут. Между этапами модель ждёт вашего «ок».</p>
+      <p class="hint muted" data-mode="photo" hidden>Лучше всего — один предмет целиком, на ровном фоне, без сильных бликов. Строится 3–8 минут.</p>
+      <p class="form-error" hidden></p>
+      <button class="primary wide">Создать 3D-модель</button>
+    </form>
+  </section>
+</template>
+
+<template id="t-object">
+  <section class="object">
+    <div class="stage">
+      <div class="viewer"></div>
+      <div class="forge-gallery" hidden></div>
+      <div class="pins"></div>
+      <div class="building" hidden>
+        <div class="steps"></div>
+        <div class="elapsed muted"></div>
+      </div>
+      <div class="stage-versions"></div>
+      <div class="stage-tools">
+        <button class="tool" data-act="compare" hidden title="Ракурсы, модель и разница силуэтов">⇄ Сравнение</button>
+        <button class="tool" data-act="print" disabled title="Распил для печати на 3D-принтере">🖨 Распил</button>
+        <button class="tool" data-act="view" title="Просто смотреть: на весь экран, без точек">👁 Просмотр</button>
+        <button class="tool" data-act="point" disabled title="Поставить точку и написать комментарий">📍 Точка</button>
+        <button class="tool" data-act="spin" title="Вращать само">⟳</button>
+        <button class="tool" data-act="reset" title="Вернуть вид">⌂</button>
+      </div>
+      <div class="print-views" hidden>
+        <button data-pv="together">Собрано</button><button data-pv="apart">Разнести</button><button data-pv="plate">На столе</button>
+        <button data-act="print-off" class="x" title="Вернуться к модели">✕</button>
+      </div>
+      <div class="pick-hint" hidden><span class="pick-text">Нажмите на место на модели</span> <button class="ghost small" data-act="point">Отмена</button></div>
+      <form class="comment-pop card" hidden>
+        <div class="pop-part muted"></div>
+        <textarea rows="3" placeholder="Комментарий к этой точке"></textarea>
+        <div class="row"><button type="button" class="ghost small" data-act="cancel">Отмена</button><button class="primary small">Сохранить</button></div>
+      </form>
+    </div>
+    <aside class="panel">
+      <a href="/" class="back" data-link>← Объекты</a>
+      <h1 class="title" title="Нажмите, чтобы переименовать"></h1>
+      <p class="summary muted"></p>
+      <div class="error-box" hidden><p></p><button class="primary small" data-act="retry">Попробовать ещё раз</button></div>
+      <p class="vnote" hidden></p>
+      <section class="forge" hidden>
+        <div class="f-steps"></div>
+        <div class="f-stage card">
+          <p class="f-hint muted"></p>
+          <div class="f-status"></div>
+          <div class="f-items-box"></div>
+          <form class="f-form">
+            <div class="f-target"></div>
+            <textarea rows="3"></textarea>
+            <label class="f-iters">Кругов доводки <input type="number" min="1" max="30" value="6" inputmode="numeric"></label>
+            <div class="row"><button class="ghost" data-redo>Переделать</button><button class="primary" data-ok>✓ Ок</button></div>
+          </form>
+        </div>
+      </section>
+      <details class="source"><summary>Исходное описание</summary><p class="src-text"></p><div class="src-photos"></div></details>
+
+      <h2>Комментарии <span class="count muted"></span></h2>
+      <p class="muted small no-comments">Нажмите «📍 Точка», затем место на модели, и напишите, что там не так или что важно.</p>
+      <ol class="comments"></ol>
+
+      <h2>Переделать</h2>
+      <form class="refine card">
+        <textarea rows="3" placeholder="Что изменить? Например: сделать края тоньше, добавить сосуды у ворот"></textarea>
+        <div class="refine-comments"></div>
+        <div class="photo-pick">
+          <div class="photo-previews"></div>
+          <label class="ghost file small">📷 Фото к правке<input type="file" accept="image/*" hidden></label>
+        </div>
+        <p class="form-error" hidden></p>
+        <button class="primary wide">Сделать новую версию</button>
+      </form>
+
+      <h2 class="print-h">Печать на 3D-принтере</h2>
+      <div class="print card">
+        <p class="muted print-note">Разрежу модель на части, которые влезут в принтер и лягут на стол плоским срезом, а на стыках сделаю отверстия под штифты.</p>
+        <form class="print-form">
+          <div class="row2">
+            <label>Размер, мм<input name="size" type="number" inputmode="numeric" min="20" max="2000" step="1" value="150" required>
+              <span class="muted note">самая длинная сторона</span></label>
+            <label>Принтер<select name="printer">
+              <option value="bambu">Bambu Lab A1, P1S, X1 (256 мм)</option>
+              <option value="bambu-mini">Bambu Lab A1 mini (180 мм)</option>
+              <option value="ender3">Creality Ender-3 (220 мм)</option>
+              <option value="prusa">Prusa MK4 (250×210 мм)</option>
+              <option value="neptune">Elegoo Neptune 4 (225 мм)</option>
+              <option value="own">Свой размер стола…</option>
+            </select></label>
+          </div>
+          <div class="bed-own row3" hidden>
+            <label>Ширина<input name="bw" type="number" inputmode="numeric" min="50" max="1000" value="220"></label>
+            <label>Глубина<input name="bd" type="number" inputmode="numeric" min="50" max="1000" value="220"></label>
+            <label>Высота<input name="bh" type="number" inputmode="numeric" min="50" max="1000" value="250"></label>
+          </div>
+          <div class="modes goal" role="radiogroup" aria-label="Как резать">
+            <label class="mode"><input type="radio" name="goal" value="support" checked><b>Почти без поддержек</b>
+              <span class="muted mode-note">Режу и там, где это убирает поддержки. Частей может быть больше.</span></label>
+            <label class="mode"><input type="radio" name="goal" value="fit"><b>Меньше частей</b>
+              <span class="muted mode-note">Режу, только если модель не влезает в принтер.</span></label>
+            <label class="mode"><input type="radio" name="goal" value="inplace"><b>Целиком, с суставами</b>
+              <span class="muted mode-note">Не режу: печатаю одним куском, а готовые суставы модели (шарик в чашечке) двигаются сразу после печати.</span></label>
+          </div>
+          <label class="smooth"><input type="checkbox" name="smooth"> <span><b>Сгладить поверхность</b>
+            <span class="muted mode-note">Уберу рябь и волны сгенерированной модели, чтобы после печати не шкурить. Мелкие узоры тоже скруглятся.</span></span></label>
+          <div class="joints">
+            <b>Подвижные соединения</b> <span class="muted note">необязательно</span>
+            <div class="row joints-add">
+              <button type="button" class="ghost small" data-joint="swivel" title="Часть крутится вокруг себя, как голова на шее">⟳ Поворот</button>
+              <button type="button" class="ghost small" data-joint="bend" title="Часть гнётся в одну сторону до 90°, как локоть">↶ Сгиб</button>
+            </div>
+            <p class="muted note joints-note">Поворот крутится, как голова на шее: ткните в шею. Сгиб гнётся до 90°, как локоть: ткните с той стороны, куда сгибать. Режу поперёк этого места и кладу в комплект штифт или ось.</p>
+            <ol class="joints-list"></ol>
+          </div>
+          <p class="form-error" hidden></p>
+          <button class="primary wide">🖨 Нарисовать распил</button>
+        </form>
+        <div class="print-busy" hidden><div class="step now"></div><div class="elapsed muted"></div></div>
+        <div class="print-result" hidden>
+          <p class="print-sum"></p>
+          <ol class="print-parts"></ol>
+          <p class="muted print-pins"></p>
+          <ul class="print-joints" hidden></ul>
+          <div class="row"><button class="ghost small" data-act="print-show">Показать распил</button>
+            <a class="primary small print-zip" download>Скачать для печати (.zip)</a></div>
+          <form class="send-form" hidden>
+            <p class="muted send-printer"></p>
+            <div class="row2">
+              <label>Пластик<select name="slot"></select></label>
+              <label class="send-plate" hidden>Стол<select name="plate"></select></label>
+            </div>
+            <p class="send-state" hidden></p>
+            <p class="form-error" hidden></p>
+            <button class="primary wide">🖨 Напечатать на A1</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="foot">
+        <a class="ghost small download" download>Скачать модель (.glb)</a>
+        <button class="ghost small danger" data-act="delete">Удалить объект</button>
+      </div>
+    </aside>
+  </section>
+</template>
+
+<div id="toast" hidden></div>
+<script type="module" src="/static/app.js?v={{V}}"></script>
+</body>
+</html>

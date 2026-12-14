@@ -1,0 +1,10 @@
+node_modules/
+data/
+demo/data/
+*.tmp
+__pycache__/
+demo/bear/
+.venv/
+neural/cache/
+neural/forge/comfy/
+neural/forge/*.log
